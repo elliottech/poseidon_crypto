@@ -19,3 +19,5 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	rsc.io/tmplfunc v0.0.3 // indirect
 )
+
+retract [v0.0.1, v0.0.10] // low-entropy randomness in Schnorr/scalar sampling; use >= v0.0.11

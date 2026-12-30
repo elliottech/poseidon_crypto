@@ -31,6 +31,9 @@ func FuzzTestSchnorrSignAndVerify(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, a, b []byte) {
 		scalar := curve.FromNonCanonicalBigInt(new(big.Int).SetBytes(a))
+		if scalar.Equals(curve.ZERO) {
+			return
+		}
 
 		msgBytes := make([]g.GoldilocksField, 0)
 		for i := 0; i < len(b); i += 8 {
@@ -199,6 +202,38 @@ func TestBytes(t *testing.T) {
 	sig3.E = sig3.E.AddInner(curve.N)
 	if err := Validate(pk.ToLittleEndianBytes(), hashedMsg.ToLittleEndianBytes(), sig3.ToBytes()); err != nil {
 		t.Fatalf("Signature is invalid")
+	}
+}
+
+func TestRejectNeutralPublicKey(t *testing.T) {
+	msg := make([]g.GoldilocksField, 244)
+	for i := 0; i < 244; i++ {
+		msg[i] = g.SampleF()
+	}
+	hashedMsg := p2.HashToQuinticExtension(msg)
+
+	// Forge (s, e) with r = s*G, which satisfies r = s*G + e*O when pk is the neutral point.
+	s := curve.SampleScalar()
+	r := SchnorrPkFromSk(s)
+	preImage := make([]g.GoldilocksField, 10)
+	copy(preImage[:5], r[:])
+	copy(preImage[5:], hashedMsg[:])
+	e := curve.FromGfp5(p2.HashToQuinticExtension(preImage))
+	forgedSig := Signature{S: s, E: e}
+
+	if IsSchnorrSignatureValid(gFp5.FP5_ZERO, hashedMsg, forgedSig) {
+		t.Fatalf("expected neutral public key to be rejected")
+	}
+
+	if err := Validate(gFp5.FP5_ZERO.ToLittleEndianBytes(), hashedMsg.ToLittleEndianBytes(), forgedSig.ToBytes()); err == nil {
+		t.Fatalf("expected Validate to reject canonical all-zero public key")
+	}
+
+	// Non-canonical zero: limb 0 equals Goldilocks prime ORDER (0 mod p), remaining limbs 0.
+	nonCanonicalZero := make([]byte, gFp5.Bytes)
+	binary.LittleEndian.PutUint64(nonCanonicalZero[0:8], g.ORDER)
+	if err := Validate(nonCanonicalZero, hashedMsg.ToLittleEndianBytes(), forgedSig.ToBytes()); err == nil {
+		t.Fatalf("expected Validate to reject non-canonical zero public key")
 	}
 }
 

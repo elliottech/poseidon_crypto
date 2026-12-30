@@ -180,8 +180,8 @@ func Validate(pubKey, hashedMsg, sig []byte) error {
 //
 // The verification only needs to check:
 // 1. Signature canonicality (S, E < group order)
-// 2. Public key decodes successfully (canonical encoding)
-// 3. Verification equation: s·G + e·pk = r, where e = H(r || H(m))
+// 2. Public key decodes successfully and is not the neutral point (all-zero / non-canonical zero)
+// 3. Verification equation: s·G + e·pk = r, where e = H(r || H(m)) and r is not neutral
 //
 // Returns true if signature is valid, false otherwise.
 func IsSchnorrSignatureValid(pubKey, hashedMsg gFp5.Element, sig Signature) bool {
@@ -193,7 +193,7 @@ func IsSchnorrSignatureValid(pubKey, hashedMsg gFp5.Element, sig Signature) bool
 	// Decode public key (canonical decoding automatically ensures valid group element)
 	// No subgroup check needed due to prime order!
 	pubKeyWs, ok := curve.Decode(pubKey)
-	if !ok {
+	if !ok || pubKeyWs.IsNeutral() {
 		return false
 	}
 
